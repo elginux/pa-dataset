@@ -10,6 +10,8 @@
 // L'attribut d'import rend le module lisible par Node hors bundler, ce qui
 // permet aux tests du package d'exercer les predicats sur le vrai dataset.
 import paDataset from "../data/pa-dataset-v1.json" with { type: "json" };
+// Règles de fraîcheur partagées avec scripts/validate.mjs (JavaScript lisible par Node seul).
+import { checkPaFreshness, PA_MAX_AGE_DAYS, readStaleExitEnv } from "./fraicheur.mjs";
 
 export type CompletionLevel = "full" | "partial" | "minimal";
 
@@ -258,22 +260,25 @@ export function getPaDatasetFreshness(
 /**
  * Bloque une publication si le snapshot DGFiP dépasse la cadence mensuelle
  * et sa marge de grâce. À appeler depuis les builds des surfaces publiques.
+ *
+ * Sortie de secours : PA_DATASET_STALE_OK_UNTIL=AAAA-MM-JJ (7 jours au plus)
+ * laisse passer le build avec un avertissement visible. Les pages restent
+ * honnêtes : getPaDatasetFreshness() renvoie alors `stale`.
  */
 export function assertPaDatasetFresh(
   now: Date = new Date(),
-  maxAgeDays = 35,
+  maxAgeDays = PA_MAX_AGE_DAYS,
+  staleOkUntil: string | undefined = readStaleExitEnv(),
 ): DatasetFreshness {
   const freshness = getPaDatasetFreshness(now);
-  if (freshness.daysSinceCheck < 0) {
-    throw new Error(
-      `Dataset PA invalide : last_dgfip_check ${freshness.lastCheckIso} est dans le futur.`,
-    );
-  }
-  if (freshness.daysSinceCheck > maxAgeDays) {
-    throw new Error(
-      `Dataset PA trop ancien : ${freshness.daysSinceCheck} jours (maximum ${maxAgeDays}). Lancer /pa-dataset-refresh avant publication.`,
-    );
-  }
+  const check = checkPaFreshness({
+    lastCheckIso: freshness.lastCheckIso,
+    now,
+    maxAgeDays,
+    staleOkUntil,
+  });
+  if (!check.ok) throw new Error(check.error);
+  if (check.warning) console.warn(check.warning);
   return freshness;
 }
 
