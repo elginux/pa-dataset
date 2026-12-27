@@ -4,7 +4,7 @@
 
 **Open dataset des Plateformes Agréées (PA) DGFiP** — facturation électronique française 2026-2027.
 
-158 PA pleinement immatriculées + 7 en attente des tests d'interopérabilité + 3 Solutions Compatibles. Snapshot vérifié sur [impots.gouv.fr](https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees), mise à jour DGFiP du 3 novembre 2026, vérifié Elginux le 7 novembre 2026.
+159 PA immatriculées + 3 Solutions Compatibles. Liste officielle [impots.gouv.fr](https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees) modifiée le 18 décembre 2026 et vérifiée par Elginux le 23 décembre 2026. Les 5 dossiers en attente sont conservés à titre historique : dernière consultation le 7 décembre 2026, la DGFiP ne publiant plus cette liste depuis le 18 décembre.
 
 Source primaire de [ConformiCheck](https://conformicheck.fr) (comparateur) et FactureDirectory (annuaire SEO).
 
@@ -12,12 +12,12 @@ Source primaire de [ConformiCheck](https://conformicheck.fr) (comparateur) et Fa
 
 ## Pourquoi ce dataset
 
-La DGFiP publie la liste officielle des PA sur [impots.gouv.fr](https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees), mais sans données structurées exploitables (HTML brut, pas d'API). Cet open dataset propose une version **structurée, schématisée et versionnée** :
+La DGFiP publie la liste officielle des PA sur [impots.gouv.fr](https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees), sous forme de fichiers téléchargeables (notamment un tableur). Cet open dataset propose une version **structurée, schématisée et versionnée** :
 
 - **JSON unique** consommable depuis n'importe quel runtime
 - **Types TypeScript** stricts pour intégration directe
 - **Niveaux de complétude transparents** (`full`, `partial`, `minimal`) — on ne fabrique pas les champs manquants, on les déclare
-- **Cadence de mise à jour mensuelle** (cron GitHub Actions, diff DGFiP, auto-issue si nouvelles entrées)
+- **Contrôle périodique** de la liste DGFiP, avec rapprochement des données et revue humaine en cas d’ambiguïté
 
 ---
 
@@ -35,7 +35,7 @@ yarn add @elginux/pa-dataset
 ```
 
 > **Note** : si tu n'utilises pas Node, tu peux aussi récupérer directement le JSON :
-> [`data/pa-dataset-v1.json`](./data/pa-dataset-v1.json) (~430 KB, 158 + 7 + 3 entrées)
+> [`data/pa-dataset-v1.json`](./data/pa-dataset-v1.json) (159 PA + 5 dossiers historiques en attente + 3 solutions compatibles)
 
 ---
 
@@ -44,16 +44,14 @@ yarn add @elginux/pa-dataset
 ### TypeScript / JavaScript
 
 ```ts
-import paDataset from '@elginux/pa-dataset/data' assert { type: 'json' }
-import type { Platform, PlatformsDataset } from '@elginux/pa-dataset'
+import { dataset, PA_EN_ATTENTE_MENTION } from '@elginux/pa-dataset'
+import type { PaPlatform } from '@elginux/pa-dataset'
 
-const data = paDataset as PlatformsDataset
-
-console.log(`${data._metadata.total_count_pa_immatriculees} PA pleinement immatriculées`)
-console.log(`${data._metadata.total_count_pa_en_attente} PA en attente`)
+console.log(dataset._metadata.total_count_pa_immatriculees, 'PA immatriculées')
+console.log(PA_EN_ATTENTE_MENTION)
 
 // Filtrer les PA "full" (fiches enrichies)
-const enriched = data.platforms.filter((p) => p.completion_level === 'full')
+const enriched: PaPlatform[] = dataset.platforms.filter((p) => p._metadata.completion_level === 'full')
 ```
 
 ### Direct JSON fetch (sans Node)
@@ -66,7 +64,7 @@ curl -L https://raw.githubusercontent.com/elginux/pa-dataset/main/data/pa-datase
 
 ## Schéma
 
-Voir [`src/types.ts`](./src/types.ts) pour les types TypeScript complets.
+Voir [`src/index.ts`](./src/index.ts) pour les types TypeScript complets.
 
 Champs principaux par plateforme :
 
@@ -74,11 +72,11 @@ Champs principaux par plateforme :
 |---|---|
 | `id` | Identifiant interne stable |
 | `name` | Nom commercial (ex. "Pennylane") |
-| `legal_name` | Raison sociale (quand publiée par DGFiP) |
-| `url` | Site éditeur officiel |
+| `legal_name` | Raison sociale (source distincte de la liste DGFiP, si connue) |
+| `website` | Site éditeur officiel |
 | `dgfip_status` | `PA immatriculée` \| `PA en attente d'immatriculation` \| `SC (Solution Compatible)` |
 | `dgfip_registration_date` | Date d'agrément DGFiP (ISO 8601) |
-| `completion_level` | `full` \| `partial` \| `minimal` \| `sc_full` \| `en_attente_minimal` |
+| `_metadata.completion_level` | `full` \| `partial` \| `minimal` \| `sc_full` \| `en_attente_minimal` |
 | `pricing` | Si `full` : structure pricing (free, paid, monthly, etc.) |
 | `target_personas` | Si `full` : profils TPE/PME ciblés |
 | `integrations` | Si `full` : ERP, banques, comptables compatibles |
@@ -88,11 +86,11 @@ Champs principaux par plateforme :
 
 | Niveau | Définition |
 |---|---|
-| **full** | Toutes sections renseignées + vérification éditeur. **13 PA** au 7 novembre 2026 (19 fiches exploitables par le moteur de scoring) |
+| **full** | Toutes sections renseignées + vérification éditeur. **13 PA** dans le snapshot du 23 décembre 2026 |
 | **partial** | Champs essentiels (id, name, url, target_personas, pricing approximatif) |
-| **minimal** | Identité officielle DGFiP uniquement (nom, raison sociale, adresse, URL, email, statut, date d'agrément) — **27 PA** au 7 novembre 2026 (et 118 PA en `partial`) |
+| **minimal** | Identité officielle DGFiP uniquement (nom, raison sociale, adresse, URL, email, statut, date d'agrément) — **29 PA** dans le snapshot du 23 décembre 2026 (et 117 PA en `partial`) |
 | **sc_full** | Solutions Compatibles (3) — EBP, Henrri, Freebe |
-| **en_attente_minimal** | 7 PA en attente des tests d'interopérabilité |
+| **en_attente_minimal** | 5 dossiers historiques, dernière consultation le 7 décembre 2026 |
 
 Le consommateur (UI ConformiCheck/FactureDirectory) doit afficher "Fiche en cours de complétion" sur les fiches `minimal`.
 
@@ -100,8 +98,8 @@ Le consommateur (UI ConformiCheck/FactureDirectory) doit afficher "Fiche en cour
 
 ## Cadence de mise à jour
 
-- **Source DGFiP** mise à jour ~3-5 fois par mois (avril 2026, peut accélérer en mai-août 2026)
-- **Cron GitHub Actions** : 1ᵉʳ du mois 9h UTC, diff DGFiP, auto-issue si nouvelles entrées
+- **Source DGFiP** : date de modification indiquée dans `_metadata.official_source.source_modified_at`
+- **Contrôle Elginux** : date de dernière vérification dans `_metadata.last_dgfip_check` ; date distincte pour les dossiers en attente dans `_metadata.official_source.waiting_consulted_at`.
 - **Releases SemVer** sur changements substantiels :
   - **patch** : ajout PA, correction métadonnées
   - **minor** : ajout champs au schéma, enrichissement éditorial massif

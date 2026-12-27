@@ -11,7 +11,12 @@
 // permet aux tests du package d'exercer les predicats sur le vrai dataset.
 import paDataset from "../data/pa-dataset-v1.json" with { type: "json" };
 // Règles de fraîcheur partagées avec scripts/validate.mjs (JavaScript lisible par Node seul).
-import { checkPaFreshness, PA_MAX_AGE_DAYS, readStaleExitEnv } from "./fraicheur.mjs";
+import {
+  checkPaFreshness,
+  frenchDateLabel,
+  PA_MAX_AGE_DAYS,
+  readStaleExitEnv,
+} from "./fraicheur.mjs";
 
 export type CompletionLevel = "full" | "partial" | "minimal";
 
@@ -114,6 +119,9 @@ export type DgfipStatus =
 export interface PaPlatform {
   id: string;
   name: string;
+  /** Nom écrit par la DGFiP, présent seulement s'il diffère du nom affiché (`name`). */
+  dgfip_name?: string;
+  /** Raison sociale, tirée d'une autre source : le tableau DGFiP ne la donne pas. */
   legal_name: string | null;
   website: string;
   dgfip_status: DgfipStatus;
@@ -162,6 +170,10 @@ export interface PaDataset {
       fully_registered_sha256: string;
       waiting_file: string;
       waiting_sha256: string;
+      /** Dernier jour où la liste « en attente » a été lue. */
+      waiting_consulted_at?: string;
+      /** Faux depuis que la DGFiP a retiré la liste « en attente » (18 décembre 2026). */
+      waiting_published?: boolean;
       counting_method: string;
     };
   };
@@ -206,6 +218,26 @@ export const SC_COUNT = dataset._metadata.total_count_sc;
 export const PA_COUNT_TOTAL_LISTING =
   PA_COUNT_IMMATRICULEES + PA_COUNT_EN_ATTENTE + SC_COUNT;
 export const PA_LAST_DGFIP_CHECK = dataset._metadata.last_dgfip_check;
+/** Même date en toutes lettres : « 7 janvier 2027 ». */
+export const PA_LAST_DGFIP_CHECK_FR = frenchDateLabel(PA_LAST_DGFIP_CHECK);
+/** Date de modification affichée par la page DGFiP lors du dernier contrôle. */
+export const PA_SOURCE_MODIFIED_AT =
+  dataset._metadata.official_source?.source_modified_at ?? PA_LAST_DGFIP_CHECK;
+
+// Dossiers en attente : la DGFiP a retiré cette liste de sa page le 18 décembre
+// 2026. Leur nombre a donc sa propre date, plus ancienne que PA_LAST_DGFIP_CHECK.
+// Tout texte public passe par ces libellés, jamais par « en attente au <dernier contrôle> ».
+const enAttenteAu = frenchDateLabel(
+  dataset._metadata.official_source?.waiting_consulted_at ?? PA_LAST_DGFIP_CHECK,
+);
+/** « 5 en attente au 7 décembre 2026 » : titres et textes courts. */
+export const PA_EN_ATTENTE_COURT = `${PA_COUNT_EN_ATTENTE} en attente au ${enAttenteAu}`;
+/** « 5 dossiers en attente au 7 décembre 2026, liste retirée depuis par la DGFiP ». */
+export const PA_EN_ATTENTE_MENTION = `${PA_COUNT_EN_ATTENTE} dossiers en attente au ${enAttenteAu}${
+  dataset._metadata.official_source?.waiting_published === false
+    ? ", liste retirée depuis par la DGFiP"
+    : ""
+}`;
 
 // Counts par completion level (uniquement PA immatriculees)
 export const PA_COUNT_FULL = dataset._metadata.completion_breakdown?.full ?? 0;
